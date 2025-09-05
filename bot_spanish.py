@@ -9,7 +9,6 @@ import mysql.connector
 from mysql.connector import Error
 
 bot = telebot.TeleBot(TOKEN, parse_mode='MarkdownV2')
-print('Spanish bot started...')
 
 FONT_PATH = 'gothamrnd_book.otf'
 CSV_FILE_PATH = 'dictionary_es.csv'
@@ -38,6 +37,7 @@ def connect_to_database():
     try:
         db_connection = mysql.connector.connect(**DB_CONFIG)
         db_cursor = db_connection.cursor(dictionary=True)
+        print('Соединение с БД установлено')
         return True
     except Error as e:
         print(f"Ошибка подключения к базе данных: {e}")
@@ -60,7 +60,6 @@ def create_tables():
         
         db_cursor.execute(create_table_query)
         db_connection.commit()
-        print("Таблицы успешно созданы или подгружены с БД")
         return True
         
     except Error as e:
@@ -85,6 +84,7 @@ def load_dictionary():
             if theme not in themes_dict:
                 themes_dict[theme] = {}
             themes_dict[theme][word] = translation
+        print('Словарь загружен, приятной игры')
             
     except Error as e:
         print(f"Ошибка загрузки словаря: {e}")

@@ -1,15 +1,2 @@
+**/__pycache__/
 config.py
-venv/
-__pycache__/
-*.pyc
-*.pyo
-*.pyd
-.Python
-env/
-pip-log.txt
-pip-delete-this-directory.txt
-.env
-.venv
-ENV/
-env.bak/
-venv.bak/

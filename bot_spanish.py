@@ -1,14 +1,13 @@
 import random
 import telebot
 from telebot import types
-from config import TOKEN, DB_CONFIG
+from config import TOKEN
 from PIL import Image, ImageDraw, ImageFont
 import os
 import csv
-import mysql.connector
-from mysql.connector import Error
 
 bot = telebot.TeleBot(TOKEN, parse_mode='MarkdownV2')
+print('Spanish bot started...')
 
 FONT_PATH = 'gothamrnd_book.otf'
 CSV_FILE_PATH = 'dictionary_es.csv'
@@ -17,10 +16,6 @@ IMAGE_DIMENSIONS = (800, 320)
 INITIAL_FONT_SIZE = 130
 MIN_FONT_SIZE = 20
 TEMP_IMAGE_NAME = 'generated_image.png'
-
-# Глобальные переменные для работы с базой данных
-db_connection = None
-db_cursor = None
 
 
 def escape_markdown(text):
@@ -31,74 +26,32 @@ def escape_markdown(text):
     return text
 
 
-def connect_to_database():
-    """Устанавливает соединение с базой данных MySQL"""
-    global db_connection, db_cursor
+def load_dictionary(file_path):
+    """Загружает словарь из CSV-файла и возвращает структуру {тема: {слово: перевод}}"""
+    themes_list = {}
     try:
-        db_connection = mysql.connector.connect(**DB_CONFIG)
-        db_cursor = db_connection.cursor(dictionary=True)
-        print('Соединение с БД установлено')
-        return True
-    except Error as e:
-        print(f"Ошибка подключения к базе данных: {e}")
-        return False
+        with open(file_path, encoding='utf-8') as csvfile:
+            reader = csv.DictReader(csvfile)
+            for row_num, row in enumerate(reader, 1):
+                try:
+                    theme = row['theme'].strip()
+                    word = row['word'].strip()
+                    translate = row['translate'].strip()
+                    
+                    # Проверяем корректность данных
+                    if theme and word and translate and ',' not in theme and ',' not in word and ',' not in translate:
+                        if theme not in themes_list:
+                            themes_list[theme] = {}
+                        themes_list[theme][word] = translate
+                except Exception:
+                    pass
+    except Exception:
+        pass
+    return themes_list
 
 
-def create_tables():
-    """Создает необходимые таблицы в базе данных"""
-    try:
-        create_table_query = """
-        CREATE TABLE IF NOT EXISTS dictionary (
-            id INT AUTO_INCREMENT PRIMARY KEY,
-            theme VARCHAR(100) NOT NULL,
-            word VARCHAR(200) NOT NULL,
-            translation VARCHAR(200) NOT NULL,
-            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-            UNIQUE KEY unique_word_theme (word, theme)
-        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
-        """
-        
-        db_cursor.execute(create_table_query)
-        db_connection.commit()
-        return True
-        
-    except Error as e:
-        print(f"Ошибка создания таблиц: {e}")
-        return False
-
-
-def load_dictionary():
-    """Загружает словарь из базы данных и возвращает структуру {тема: {слово: перевод}}"""
-    themes_dict = {}
-    
-    try:
-        query = "SELECT theme, word, translation FROM dictionary ORDER BY theme, word"
-        db_cursor.execute(query)
-        results = db_cursor.fetchall()
-        
-        for row in results:
-            theme = row['theme'].strip()
-            word = row['word'].strip()
-            translation = row['translation'].strip()
-            
-            if theme not in themes_dict:
-                themes_dict[theme] = {}
-            themes_dict[theme][word] = translation
-        print('Словарь загружен, приятной игры')
-            
-    except Error as e:
-        print(f"Ошибка загрузки словаря: {e}")
-        
-    return themes_dict
-
-
-# Подключаемся к базе данных и загружаем словарь
-if connect_to_database():
-    create_tables()
-    themes = load_dictionary()
-else:
-    print("Не удалось подключиться к базе данных. Завершение работы.")
-    exit(1)
+# Загружаем список тем
+themes = load_dictionary(CSV_FILE_PATH)
 
 
 def generate_image(text):
@@ -356,41 +309,20 @@ def exit_to_main_menu(call):
     show_main_menu(call.message.chat.id, call.message.message_id)
 
 
-def add_word_to_database(theme, word, translation):
-    """Добавляет слово в базу данных с проверкой корректности данных"""
-    try:
-        # Проверяем, что данные не содержат запятые
-        if ',' in theme or ',' in word or ',' in translation:
-            raise ValueError("Данные не должны содержать запятые")
-        
-        # Проверяем, что поля не пустые
-        if not theme.strip() or not word.strip() or not translation.strip():
-            raise ValueError("Все поля должны быть заполнены")
-        
-        # Нормализуем данные
-        theme = theme.strip().capitalize()
-        word = word.strip().lower()
-        translation = translation.strip().lower()
-        
-        # Проверяем, не существует ли уже такое слово в теме
-        check_query = "SELECT id FROM dictionary WHERE theme = %s AND word = %s"
-        db_cursor.execute(check_query, (theme, word))
-        
-        if db_cursor.fetchone():
-            raise ValueError(f"Слово '{word}' уже существует в теме '{theme}'")
-        
-        # Добавляем слово
-        insert_query = "INSERT INTO dictionary (theme, word, translation) VALUES (%s, %s, %s)"
-        db_cursor.execute(insert_query, (theme, word, translation))
-        db_connection.commit()
-        
-        return True
-        
-    except Error as e:
-        print(f"Ошибка добавления слова: {e}")
-        raise
-    except ValueError as e:
-        raise
+# Функция для добавления слова в CSV-файл
+def add_word_to_csv(theme, word, translation):
+    """Добавляет слово в CSV файл с проверкой корректности данных"""
+    # Проверяем, что данные не содержат запятые
+    if ',' in theme or ',' in word or ',' in translation:
+        raise ValueError("Данные не должны содержать запятые")
+    
+    # Проверяем, что поля не пустые
+    if not theme.strip() or not word.strip() or not translation.strip():
+        raise ValueError("Все поля должны быть заполнены")
+    
+    with open(CSV_FILE_PATH, mode='a', newline='', encoding='utf-8') as file:
+        writer = csv.writer(file)
+        writer.writerow([theme.strip(), word.strip(), translation.strip()])
 
 
 # Функция обработки ввода пользователя
@@ -428,12 +360,12 @@ def process_add_word_input(message):
     translation = translation.lower()
     
     try:
-        # Добавляем в базу данных
-        add_word_to_database(theme, word, translation)
+        # Добавляем в CSV
+        add_word_to_csv(theme, word, translation)
         
         # Обновляем словарь в памяти
         global themes
-        themes = load_dictionary()
+        themes = load_dictionary(CSV_FILE_PATH)
         
         # Сообщаем об успешном добавлении
         success_msg = (
